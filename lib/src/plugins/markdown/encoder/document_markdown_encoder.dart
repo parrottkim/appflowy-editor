@@ -33,17 +33,31 @@ class DocumentMarkdownEncoder extends Converter<Document, String> {
   String convertNodes(
     List<Node> nodes, {
     bool withIndent = false,
+    int? listMarkerWidth,
   }) {
     final result = convert(
       Document(root: pageNode(children: nodes.map((n) => n.deepCopy()))),
     );
     if (result.isNotEmpty && withIndent) {
-      return result
-          .split('\n')
-          .map((e) => e.isNotEmpty ? '\t$e' : e)
-          .join('\n');
+      final hasCode = nodes.any(_containsCode);
+      final indent = listMarkerWidth != null && (hasCode || listMarkerWidth > 4)
+          ? ' ' * listMarkerWidth
+          : '\t';
+      final body = result.endsWith('\n')
+          ? result.substring(0, result.length - 1)
+          : result;
+      final lines = body.split('\n').map((line) {
+        // Markdown list parsing retains blank lines without removing the
+        // list indent. Preserve the original whitespace of those lines.
+        if (line.isEmpty || (hasCode && line.trim().isEmpty)) return line;
+        return '$indent$line';
+      });
+      return '${lines.join('\n')}\n';
     }
 
     return result;
   }
+
+  bool _containsCode(Node node) =>
+      node.type == CodeBlockKeys.type || node.children.any(_containsCode);
 }

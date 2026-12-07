@@ -148,6 +148,25 @@ class DocumentHTMLDecoder extends Converter<String, Document> {
       case HTMLTags.paragraph:
         return _parseParagraphElement(element);
 
+      case HTMLTags.pre:
+        final customParser = customDecoders[HTMLTags.pre];
+        if (customParser != null) {
+          return customParser(element, _parseDeltaElement);
+        }
+        final code = element.children.singleOrNull;
+        final className = code?.classes.firstWhere(
+          (name) => name.startsWith('language-'),
+          orElse: () => '',
+        );
+        return [
+          codeBlockNode(
+            text: element.text,
+            language: className == null || className.isEmpty
+                ? null
+                : className.substring('language-'.length),
+          ),
+        ];
+
       case HTMLTags.blockQuote:
         return [_parseBlockQuoteElement(element)];
 
@@ -598,6 +617,7 @@ class HTMLTags {
   static const br = 'br';
   static const span = 'span';
   static const code = 'code';
+  static const pre = 'pre';
   static const blockQuote = 'blockquote';
   static const div = 'div';
   static const divider = 'hr';
@@ -637,6 +657,7 @@ class HTMLTags {
     HTMLTags.list,
     HTMLTags.table,
     HTMLTags.paragraph,
+    HTMLTags.pre,
     HTMLTags.blockQuote,
     HTMLTags.checkbox,
     HTMLTags.image,
@@ -650,6 +671,7 @@ class HTMLTags {
         tag == table ||
         tag == checkbox ||
         tag == paragraph ||
+        tag == pre ||
         tag == div ||
         tag == blockQuote;
   }

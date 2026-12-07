@@ -14,6 +14,27 @@ Future<bool> executeCharacterShortcutEvent(
     return false;
   }
 
+  final selection = editorState.selection?.normalized;
+  final node = selection == null || !selection.isSingle
+      ? null
+      : editorState.getNodeAtPath(selection.start.path);
+  if (node?.type == CodeBlockKeys.type && selection != null) {
+    if (character != '\n') {
+      return false;
+    }
+    await editorState.deleteSelection(selection);
+    final code = editorState.getNodeAtPath(selection.start.path)?.delta;
+    final isFinalEmptyLine = code != null &&
+        selection.start.offset == code.length &&
+        (code.isEmpty || code.toPlainText().endsWith('\n'));
+    if (isFinalEmptyLine) {
+      await editorState.insertNewLine(position: selection.start);
+    } else {
+      await editorState.insertTextAtPosition('\n', position: selection.start);
+    }
+    return true;
+  }
+
   for (final shortcutEvent in characterShortcutEvents) {
     bool hasMatchRegExp = false;
     final regExp = shortcutEvent.regExp;

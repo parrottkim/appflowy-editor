@@ -10,6 +10,9 @@ final _listTypes = [
 
 extension EditorCopyPaste on EditorState {
   Future<void> pasteSingleLineNode(Node insertedNode) async {
+    if (insertedNode.type == CodeBlockKeys.type) {
+      return pasteCodeBlockNodes([insertedNode]);
+    }
     final selection = await deleteSelectionIfNeeded();
     if (selection == null) {
       return;
@@ -50,6 +53,9 @@ extension EditorCopyPaste on EditorState {
   Future<void> pasteMultiLineNodes(List<Node> nodes) async {
     assert(nodes.length > 1);
 
+    if (nodes.any((node) => node.type == CodeBlockKeys.type)) {
+      return pasteCodeBlockNodes(nodes);
+    }
     final selection = await deleteSelectionIfNeeded();
     if (selection == null) {
       return;
@@ -118,6 +124,45 @@ extension EditorCopyPaste on EditorState {
       ),
     );
 
+    await apply(transaction);
+  }
+
+  /// Inserts code as a block, splitting any text around the insertion point.
+  Future<void> pasteCodeBlockNodes(List<Node> nodes) async {
+    final selection = await deleteSelectionIfNeeded();
+    if (selection == null || nodes.isEmpty) return;
+    final target = getNodeAtPath(selection.start.path);
+    final delta = target?.delta;
+    if (target == null || delta == null) return;
+
+    final before = delta.slice(0, selection.startIndex);
+    final after = delta.slice(selection.startIndex);
+    final keepAfter =
+        after.isNotEmpty || (before.isEmpty && target.children.isNotEmpty);
+    Node copyText(Delta text, {required bool keepChildren}) => target.copyWith(
+          attributes: {
+            ...target.attributes,
+            blockComponentDelta: text.toJson(),
+          },
+          children: keepChildren ? null : const [],
+        );
+
+    final pasted = nodes.map((node) => node.deepCopy()).toList();
+    final replacements = [
+      if (before.isNotEmpty) copyText(before, keepChildren: !keepAfter),
+      ...pasted,
+      if (keepAfter) copyText(after, keepChildren: true),
+    ];
+    final path = target.path;
+    final lastPastedPath = path.nextNPath(
+      pasted.length - 1 + (before.isNotEmpty ? 1 : 0),
+    );
+    final transaction = this.transaction
+      ..insertNodes(path, replacements)
+      ..deleteNode(target)
+      ..afterSelection = Selection.collapsed(
+        Position(path: lastPastedPath, offset: pasted.last.delta?.length ?? 0),
+      );
     await apply(transaction);
   }
 

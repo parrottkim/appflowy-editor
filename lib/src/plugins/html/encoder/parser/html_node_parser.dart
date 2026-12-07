@@ -55,8 +55,14 @@ abstract class HTMLNodeParser {
   }
 
   String toHTMLString(List<dom.Node> nodes) =>
-      nodes.map((e) => stringify(e)).join().replaceAll('\n', '');
+      nodes.map(stringify).join().splitMapJoin(
+            _preformattedHtml,
+            onMatch: (match) => match[0]!,
+            onNonMatch: (text) => text.replaceAll('\n', ''),
+          );
 }
+
+final _preformattedHtml = RegExp(r'<pre(?:\s[^>]*)?>[\s\S]*?</pre>');
 
 String stringify(dom.Node node) {
   if (node is dom.Element) {

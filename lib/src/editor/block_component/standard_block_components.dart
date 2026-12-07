@@ -15,6 +15,11 @@ final Map<String, BlockComponentBuilder> standardBlockComponentBuilderMap = {
           : ' ',
     ),
   ),
+  CodeBlockKeys.type: ParagraphBlockComponentBuilder(
+    configuration: standardBlockComponentConfiguration.copyWith(
+      textStyle: (_, {textSpan}) => const TextStyle(fontFamily: 'monospace'),
+    ),
+  ),
   TodoListBlockKeys.type: TodoListBlockComponentBuilder(
     configuration: standardBlockComponentConfiguration.copyWith(
       placeholderText: (_) => AppFlowyEditorL10n.current.toDoPlaceholder,

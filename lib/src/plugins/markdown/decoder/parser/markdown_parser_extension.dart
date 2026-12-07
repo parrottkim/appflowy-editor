@@ -38,3 +38,67 @@ List<Node> parseElementChildren(
 
   return children;
 }
+
+Delta markdownBlockText(
+  List<md.Node> nodes, {
+  bool afterBlock = false,
+  bool beforeBlock = false,
+}) {
+  final delta = DeltaMarkdownDecoder().convertNodes(nodes);
+  if (!afterBlock && !beforeBlock) return delta;
+  final text = delta.toPlainText();
+  final start =
+      afterBlock ? (RegExp(r'^[ \t]*\n').firstMatch(text)?.end ?? 0) : 0;
+  final end = beforeBlock ? text.trimRight().length : text.length;
+  return start < end ? delta.slice(start, end) : Delta();
+}
+
+/// Separates the opening text of a list item or quote from nested blocks.
+(Delta, List<Node>) parseMarkdownContainer(
+  List<md.Node> elements,
+  List<CustomMarkdownParser> parsers,
+) {
+  final children = <Node>[];
+  final pending = <md.Node>[];
+  Delta? leadingText;
+
+  void flush({bool beforeBlock = false}) {
+    final delta = markdownBlockText(
+      pending,
+      afterBlock: leadingText != null,
+      beforeBlock: beforeBlock,
+    );
+    if (leadingText == null) {
+      leadingText = delta;
+    } else if (delta.isNotEmpty) {
+      children.add(paragraphNode(delta: delta));
+    }
+    pending.clear();
+  }
+
+  for (final element in elements.expand(_expandParagraphWithImage)) {
+    final tag = element is md.Element ? element.tag : null;
+    if (const {'pre', 'ol', 'ul', 'blockquote', 'img'}.contains(tag)) {
+      final blocks = parseElementChildren([element], parsers);
+      if (blocks.isNotEmpty) {
+        flush(beforeBlock: true);
+        children.addAll(blocks);
+        continue;
+      }
+    }
+    pending.add(element);
+  }
+  flush();
+  return (leadingText!, children);
+}
+
+Iterable<md.Node> _expandParagraphWithImage(md.Node node) {
+  if (node is md.Element && node.tag == 'p') {
+    final inlineNodes = node.children;
+    if (inlineNodes != null &&
+        inlineNodes.any((child) => child is md.Element && child.tag == 'img')) {
+      return inlineNodes;
+    }
+  }
+  return [node];
+}

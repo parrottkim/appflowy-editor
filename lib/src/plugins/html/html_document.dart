@@ -3,6 +3,7 @@ library;
 import 'dart:convert';
 
 import 'package:appflowy_editor/src/core/document/document.dart';
+import 'package:appflowy_editor/src/plugins/html/encoder/parser/code_block_node_parser.dart';
 import 'package:appflowy_editor/src/plugins/html/encoder/parser/divider_node_parser.dart';
 import 'package:appflowy_editor/src/plugins/html/html_document_decoder.dart';
 import 'package:appflowy_editor/src/plugins/html/html_document_encoder.dart';
@@ -30,6 +31,7 @@ String documentToHTML(
     encodeParsers: [
       ...customParsers,
       const HTMLTextNodeParser(),
+      const HTMLCodeBlockNodeParser(),
       const HTMLBulletedListNodeParser(),
       const HTMLNumberedListNodeParser(),
       const HTMLTodoListNodeParser(),

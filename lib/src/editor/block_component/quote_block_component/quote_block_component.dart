@@ -90,6 +90,7 @@ class _QuoteBlockComponentWidgetState extends State<QuoteBlockComponentWidget>
         DefaultSelectableMixin,
         BlockComponentConfigurable,
         BlockComponentBackgroundColorMixin,
+        NestedBlockComponentStatefulWidgetMixin,
         BlockComponentTextDirectionMixin,
         BlockComponentAlignMixin {
   @override
@@ -110,10 +111,10 @@ class _QuoteBlockComponentWidgetState extends State<QuoteBlockComponentWidget>
   Node get node => widget.node;
 
   @override
-  late final editorState = Provider.of<EditorState>(context, listen: false);
-
-  @override
-  Widget build(BuildContext context) {
+  Widget buildComponent(
+    BuildContext context, {
+    bool withBackgroundColor = true,
+  }) {
     final textDirection = calculateTextDirection(
       layoutDirection: Directionality.maybeOf(context),
     );
@@ -157,7 +158,7 @@ class _QuoteBlockComponentWidgetState extends State<QuoteBlockComponentWidget>
     );
 
     child = Container(
-      decoration: decoration,
+      decoration: withBackgroundColor ? decoration : null,
       key: blockComponentKey,
       padding: padding,
       child: child,
@@ -183,11 +184,6 @@ class _QuoteBlockComponentWidgetState extends State<QuoteBlockComponentWidget>
         child: child,
       );
     }
-
-    child = Padding(
-      padding: margin,
-      child: child,
-    );
 
     return child;
   }

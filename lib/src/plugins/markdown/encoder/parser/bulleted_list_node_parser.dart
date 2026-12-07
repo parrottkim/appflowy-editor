@@ -10,7 +10,11 @@ class BulletedListNodeParser extends NodeParser {
   String transform(Node node, DocumentMarkdownEncoder? encoder) {
     final delta = node.delta ?? Delta()
       ..insert('');
-    final children = encoder?.convertNodes(node.children, withIndent: true);
+    final children = encoder?.convertNodes(
+      node.children,
+      withIndent: true,
+      listMarkerWidth: 2,
+    );
     String markdown = '* ${DeltaMarkdownEncoder().convert(delta)}\n';
     if (children != null && children.isNotEmpty) {
       markdown += children;

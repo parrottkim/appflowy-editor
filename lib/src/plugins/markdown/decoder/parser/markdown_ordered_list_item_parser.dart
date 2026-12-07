@@ -1,5 +1,4 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
-import 'package:collection/collection.dart';
 import 'package:markdown/markdown.dart' as md;
 
 class MarkdownOrderedListItemParserV2 extends CustomMarkdownParser {
@@ -22,38 +21,12 @@ class MarkdownOrderedListItemParserV2 extends CustomMarkdownParser {
       return [];
     }
 
-    final List<md.Node> ec = [];
-    int sliceIndex = -1;
-    if (element.children != null) {
-      for (final child in element.children!.reversed) {
-        if (child is md.Element && (child.tag == 'ol' || child.tag == 'ul')) {
-          ec.add(child);
-        } else {
-          break;
-        }
-      }
-
-      sliceIndex = element.children!.length - ec.length;
-    }
-
-    final deltaDecoder = DeltaMarkdownDecoder();
-    final deltaNodes = sliceIndex == -1
-        ? element.children
-        : element.children!.slice(0, sliceIndex);
-
+    final (delta, children) = parseMarkdownContainer(
+      element.children ?? const [],
+      parsers,
+    );
     return [
-      numberedListNode(
-        number: startNumber,
-        delta: deltaDecoder.convertNodes(
-          deltaNodes,
-        ),
-        children: parseElementChildren(
-          ec.reversed.toList(),
-          parsers,
-          listType: MarkdownListType.ordered,
-          startNumber: startNumber,
-        ),
-      ),
+      numberedListNode(number: startNumber, delta: delta, children: children),
     ];
   }
 }

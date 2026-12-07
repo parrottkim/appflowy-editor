@@ -25,36 +25,9 @@ class MarkdownTodoListParserV2 extends CustomMarkdownParser {
       return [];
     }
 
-    // for the task list item, the first two children are the input and the label
-    // the rest are its children
-    final checked = (ec[0] as md.Element).attributes['checked'] == 'true';
-    md.Element? last;
-    // if the last child is not a list or paragraph, ignore it
-    if (ec.last is md.Element) {
-      final lastElement = ec.last as md.Element;
-      if (lastElement.tag == 'ul' || lastElement.tag == 'ol') {
-        last = lastElement;
-      }
-    }
-
-    final deltaDecoder = DeltaMarkdownDecoder();
-
-    return [
-      todoListNode(
-        checked: checked,
-        delta: deltaDecoder.convertNodes(
-          element.children?.sublist(
-            1,
-            ec.length - (last != null ? 1 : 0),
-          ),
-        ),
-        children: last == null
-            ? null
-            : parseElementChildren(
-                [last],
-                parsers,
-              ),
-      ),
-    ];
+    // The first child is the task checkbox.
+    final checked = (ec.first as md.Element).attributes['checked'] == 'true';
+    final (delta, children) = parseMarkdownContainer(ec.sublist(1), parsers);
+    return [todoListNode(checked: checked, delta: delta, children: children)];
   }
 }

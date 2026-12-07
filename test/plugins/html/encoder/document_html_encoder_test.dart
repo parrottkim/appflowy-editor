@@ -35,6 +35,40 @@ void main() async {
 
       expect(result, nestedHTML);
     });
+
+    test('preserves code text and language in HTML clipboard content', () {
+      final document = Document(
+        root: pageNode(
+          children: [
+            paragraphNode(text: 'before'),
+            codeBlockNode(text: '  <literal>\n**text**', language: 'markdown'),
+            paragraphNode(text: 'after'),
+          ],
+        ),
+      );
+      addTearDown(document.dispose);
+      final restored = htmlToDocument(documentToHTML(document));
+      addTearDown(restored.dispose);
+
+      expect(restored.toJson(), document.toJson());
+    });
+
+    test('preserves line breaks when copying a quote that contains code', () {
+      final document = Document(
+        root: pageNode(
+          children: [
+            quoteNode(
+              delta: Delta()..insert('Note'),
+              children: [codeBlockNode(text: 'first\n\nsecond')],
+            ),
+          ],
+        ),
+      );
+      addTearDown(document.dispose);
+      final restored = htmlToDocument(documentToHTML(document));
+      addTearDown(restored.dispose);
+      expect(restored.toJson(), document.toJson());
+    });
   });
 }
 
