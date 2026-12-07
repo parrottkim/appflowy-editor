@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/widgets.dart';
 
@@ -104,15 +106,20 @@ void pasteHTML(EditorState editorState, String html) {
 
   AppFlowyEditorLog.keyboard.debug('paste html: $html');
 
-  final htmlToNodes = htmlToDocument(html).root.children.where((element) {
-    final delta = element.delta;
-    if (delta == null) {
-      return true;
-    }
-
-    return delta.isNotEmpty;
-  });
+  final htmlToNodes = htmlToDocument(html)
+      .root
+      .children
+      .where(
+        (element) =>
+            element.type == CodeBlockKeys.type || element.delta?.isEmpty != true,
+      )
+      .toList();
   if (htmlToNodes.isEmpty) {
+    return;
+  }
+
+  if (htmlToNodes.any((node) => node.type == CodeBlockKeys.type)) {
+    unawaited(editorState.pasteCodeBlockNodes(htmlToNodes));
     return;
   }
 
@@ -126,7 +133,7 @@ void pasteHTML(EditorState editorState, String html) {
     _pasteMultipleLinesInText(
       editorState,
       selection.start.offset,
-      htmlToNodes.toList(),
+      htmlToNodes,
     );
   }
 }

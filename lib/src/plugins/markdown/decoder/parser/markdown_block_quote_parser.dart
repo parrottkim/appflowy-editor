@@ -19,12 +19,10 @@ class MarkdownBlockQuoteParserV2 extends CustomMarkdownParser {
       return [];
     }
 
-    final deltaDecoder = DeltaMarkdownDecoder();
-
-    return [
-      quoteNode(
-        delta: deltaDecoder.convertNodes(element.children),
-      ),
-    ];
+    final (delta, children) = parseMarkdownContainer(
+      element.children ?? const [],
+      parsers,
+    );
+    return [quoteNode(delta: delta, children: children)];
   }
 }

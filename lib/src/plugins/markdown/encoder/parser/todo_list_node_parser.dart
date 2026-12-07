@@ -12,7 +12,11 @@ class TodoListNodeParser extends NodeParser {
       ..insert('');
     final checked =
         node.attributes[TodoListBlockKeys.checked] == true ? '- [x]' : '- [ ]';
-    final children = encoder?.convertNodes(node.children, withIndent: true);
+    final children = encoder?.convertNodes(
+      node.children,
+      withIndent: true,
+      listMarkerWidth: 2,
+    );
     String markdown = '$checked ${DeltaMarkdownEncoder().convert(delta)}\n';
     if (children != null && children.isNotEmpty) {
       markdown += children;

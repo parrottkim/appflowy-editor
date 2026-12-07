@@ -6,8 +6,13 @@ import 'package:collection/collection.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import 'custom_syntaxes/formula_syntax.dart';
+import 'custom_syntaxes/tab_indented_code_syntax.dart';
 
 const _emptyParagraphMarker = '\u{E000}appflowy-empty-paragraph\u{E001}';
+final _codeFence = RegExp(
+  r'^[ \t]*(?:(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+))*(`{3,}|~{3,})(.*)$',
+);
+final _indentedCode = RegExp(r'^(?: {4}| {0,3}\t)');
 
 class DocumentMarkdownDecoder extends Converter<String, Document> {
   DocumentMarkdownDecoder({
@@ -20,16 +25,19 @@ class DocumentMarkdownDecoder extends Converter<String, Document> {
 
   @override
   Document convert(String input) {
-    final markdown = _formatMarkdown(_replaceEmptyLinesWithParagraphs(input));
+    final lines = input.replaceAll('\r\n', '\n').split('\n');
+    final fencedLines = _findFencedLines(lines);
+    _replaceEmptyLinesWithParagraphs(lines, fencedLines);
     final List<md.Node> mdNodes = md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
+      blockSyntaxes: const [TabIndentedCodeSyntax()],
       inlineSyntaxes: [
         ...inlineSyntaxes,
         FormulaInlineSyntax(),
         UnderlineInlineSyntax(),
       ],
       encodeHtml: false,
-    ).parse(markdown);
+    ).parse(lines.join('\n'));
 
     final document = Document.blank();
     final nodes = mdNodes
@@ -78,66 +86,39 @@ class DocumentMarkdownDecoder extends Converter<String, Document> {
     return nodes;
   }
 
-  String _formatMarkdown(String markdown) {
-    // Rule 1: single '\n' between text and image, add double '\n'
-    String result = markdown.replaceAllMapped(
-      RegExp(r'([^\n])\n!\[([^\]]*)\]\(([^)]+)\)', multiLine: true),
-      (match) {
-        final text = match[1] ?? '';
-        final altText = match[2] ?? '';
-        final url = match[3] ?? '';
-
-        return '$text\n\n![$altText]($url)';
-      },
-    );
-
-    // Rule 2: without '\n' between text and image, add double '\n'
-    result = result.replaceAllMapped(
-      RegExp(r'([^\n])!\[([^\]]*)\]\(([^)]+)\)'),
-      (match) => '${match[1]}\n\n![${match[2]}](${match[3]})',
-    );
-
-    // Rule 3: single '\n' between image and text, add double '\n'
-    result = result.replaceAllMapped(
-      RegExp(r'(!\[[^\]]*\]\([^)]+\))\n([^\n])'),
-      (match) => '${match[1]}\n\n${match[2]}',
-    );
-
+  List<bool> _findFencedLines(List<String> lines) {
+    final result = List.filled(lines.length, false);
+    String? openFence;
+    for (var index = 0; index < lines.length; index++) {
+      final match = _codeFence.firstMatch(lines[index]);
+      if (openFence != null) {
+        result[index] = true;
+        if (match != null &&
+            match.group(1)!.startsWith(openFence) &&
+            match.group(2)!.trim().isEmpty) {
+          openFence = null;
+        }
+      } else if (match != null) {
+        final fence = match.group(1)!;
+        if (!fence.startsWith('`') || !match.group(2)!.contains('`')) {
+          result[index] = true;
+          openFence = fence;
+        }
+      }
+    }
     return result;
   }
 
-  String _replaceEmptyLinesWithParagraphs(String markdown) {
-    final lines = markdown.replaceAll('\r\n', '\n').split('\n');
+  void _replaceEmptyLinesWithParagraphs(
+    List<String> lines,
+    List<bool> fencedLines,
+  ) {
     final firstContentIndex =
         lines.indexWhere((line) => line.trim().isNotEmpty);
-    final lastContentIndex = lines.lastIndexWhere(
-      (line) => line.trim().isNotEmpty,
-    );
-    String? fenceCharacter;
-    var fenceLength = 0;
-
-    for (var index = 0; index < lines.length; index++) {
-      final trimmed = lines[index].trimLeft();
-      final fenceMatch = RegExp('^(`{3,}|~{3,})').firstMatch(trimmed);
-
-      if (fenceMatch != null) {
-        final fence = fenceMatch.group(1)!;
-
-        if (fenceCharacter == null) {
-          fenceCharacter = fence[0];
-          fenceLength = fence.length;
-        } else if (fence[0] == fenceCharacter && fence.length >= fenceLength) {
-          fenceCharacter = null;
-          fenceLength = 0;
-        }
-        continue;
-      }
-
-      if (fenceCharacter != null || lines[index].trim().isNotEmpty) {
-        continue;
-      }
-
-      if (index <= firstContentIndex || index >= lastContentIndex) {
+    final lastContentIndex =
+        lines.lastIndexWhere((line) => line.trim().isNotEmpty);
+    for (var index = firstContentIndex + 1; index < lastContentIndex; index++) {
+      if (fencedLines[index] || lines[index].trim().isNotEmpty) {
         continue;
       }
 
@@ -152,18 +133,12 @@ class DocumentMarkdownDecoder extends Converter<String, Document> {
 
       if (previousContentIndex >= 0 &&
           nextContentIndex >= 0 &&
-          _isIndentedCodeLine(lines[previousContentIndex]) &&
-          _isIndentedCodeLine(lines[nextContentIndex])) {
+          _indentedCode.hasMatch(lines[previousContentIndex]) &&
+          _indentedCode.hasMatch(lines[nextContentIndex])) {
         continue;
       }
 
       lines[index] = '\n$_emptyParagraphMarker\n';
     }
-
-    return lines.join('\n');
-  }
-
-  bool _isIndentedCodeLine(String line) {
-    return line.startsWith('    ') || line.startsWith('\t');
   }
 }

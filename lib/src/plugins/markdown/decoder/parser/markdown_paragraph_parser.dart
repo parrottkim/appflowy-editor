@@ -19,64 +19,38 @@ class MarkdownParagraphParserV2 extends CustomMarkdownParser {
       return [];
     }
 
-    // exclude the img tag
-    final ec = element.children;
-    if (ec != null && ec.length == 1 && ec.first is md.Element) {
-      final e = ec.first as md.Element;
-      if (e.tag == 'img') {
-        return [];
+    final children = element.children;
+    if (children == null || children.isEmpty) {
+      return [paragraphNode()];
+    }
+
+    final blocks = <Node>[];
+    final inlineNodes = <md.Node>[];
+    var afterImage = false;
+    void flush({bool beforeImage = false}) {
+      if (inlineNodes.isEmpty) return;
+      final delta = markdownBlockText(
+        inlineNodes,
+        afterBlock: afterImage,
+        beforeBlock: beforeImage,
+      );
+      if (delta.isNotEmpty) blocks.add(paragraphNode(delta: delta));
+      inlineNodes.clear();
+      afterImage = false;
+    }
+
+    for (final child in children) {
+      if (child is md.Element && child.tag == 'img') {
+        flush(beforeImage: true);
+        blocks.addAll(parseElementChildren([child], parsers));
+        afterImage = true;
+      } else if (child is md.Element && child.tag == 'br') {
+        flush();
+      } else {
+        inlineNodes.add(child);
       }
     }
-
-    if (ec == null || ec.isEmpty) {
-      // return empty paragraph node if there is no children
-      return [
-        paragraphNode(),
-      ];
-    }
-
-    // Split the paragraph node by <br> tag
-    final splitContent = _splitByBrTag(ec);
-
-    // Transform each split content into a paragraph node
-    return splitContent.map((content) {
-      final deltaDecoder = DeltaMarkdownDecoder();
-      final delta = deltaDecoder.convertNodes(content);
-
-      return paragraphNode(delta: delta);
-    }).toList();
-
-    // return result;
+    flush();
+    return blocks;
   }
-}
-
-// split the <p> children by <br> tag, mostly it's used for handling the soft line break
-// for example:
-// ```html
-// <p>
-// Hello<br>World
-// </p>
-// ```
-// will be split into:
-// ```document
-// Hello
-//
-// World
-// ```
-List<List<md.Node>> _splitByBrTag(List<md.Node> nodes) {
-  return nodes
-      .fold<List<List<md.Node>>>(
-        [[]],
-        (acc, node) {
-          if (node is md.Element && node.tag == 'br') {
-            acc.add([]);
-          } else {
-            acc.last.add(node);
-          }
-
-          return acc;
-        },
-      )
-      .where((group) => group.isNotEmpty)
-      .toList();
 }

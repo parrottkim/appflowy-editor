@@ -4,8 +4,80 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../../new/infra/testable_editor.dart';
+
 void main() {
   group('document_markdown.dart tests', () {
+    test('images survive tab-indented text and nested list items', () {
+      const url = 'https://example.com/image.png';
+      final inputs = [
+        'first\n\tprevious ![]($url)\nlast\n',
+        'first\n\n\t![]($url)\nlast\n',
+        '* parent\n\t* child ![]($url)\n* next\n',
+        '1. parent\n    1. child ![]($url)\n2. next\n',
+      ];
+      Iterable<String> images(Node root) sync* {
+        for (final node in root.children) {
+          if (node.type == ImageBlockKeys.type) {
+            yield node.attributes[ImageBlockKeys.url] as String;
+          }
+          yield* images(node);
+        }
+      }
+
+      for (final input in inputs) {
+        final document = markdownToDocument(input);
+        final restored = markdownToDocument(documentToMarkdown(document));
+        addTearDown(document.dispose);
+        addTearDown(restored.dispose);
+        expect(images(document.root), [url], reason: input);
+        expect(images(restored.root), [url], reason: input);
+        if (input.startsWith('* parent') || input.startsWith('1. parent')) {
+          final subitem = restored.root.children.first.children.first;
+          expect(subitem.children.single.type, ImageBlockKeys.type);
+        }
+      }
+    });
+
+    test('code stays literal inside lists and quotes across saves', () {
+      const code =
+          '**literal**\n\n3. item\ntext![](https://example.com/image.png)';
+      final inputs = [
+        ('* Steps\n  ```text\n', '\n  ```\n* Next', '  '),
+        ('100. Steps\n     ```text\n', '\n     ```\n101. Next', '     '),
+        ('- [x] Steps\n  ```text\n', '\n  ```\n- [ ] Next', '  '),
+        ('> Note\n> ```text\n', '\n> ```\n\nNext', '> '),
+      ];
+      for (final (opening, closing, indent) in inputs) {
+        final body = code
+            .split('\n')
+            .map(
+              (line) => line.isEmpty && indent != '> ' ? line : '$indent$line',
+            )
+            .join('\n');
+        final input = '$opening$body$closing';
+        final document = markdownToDocument(input);
+        final restored = markdownToDocument(documentToMarkdown(document));
+        addTearDown(document.dispose);
+        addTearDown(restored.dispose);
+        final nested = restored.root.children.first.children.single;
+        expect(nested.type, CodeBlockKeys.type, reason: input);
+        expect(nested.delta?.toPlainText(), code, reason: input);
+        expect(nested.attributes[CodeBlockKeys.language], 'text');
+        expect(restored.root.children.last.delta?.toPlainText(), 'Next');
+      }
+    });
+
+    testWidgets('renders a code block nested inside a quote', (tester) async {
+      final document =
+          markdownToDocument('> Note\n> ```\n> quoted code\n> ```');
+      final code = document.root.children.first.children.single;
+      final editor = tester.editor..initializeWithDocument(document);
+      await editor.startTesting();
+      expect(find.byKey(code.key), findsOneWidget);
+      await editor.dispose();
+    });
+
     test('markdownToDocument()', () {
       final document = markdownToDocument(markdownDocument);
       final data = Map<String, Object>.from(json.decode(testDocument));
@@ -19,6 +91,81 @@ void main() {
       expect(document.root.children.length, 2);
       expect(document.root.children[0].delta?.toPlainText(), 'first line');
       expect(document.root.children[1].delta?.toPlainText(), 'second line');
+    });
+
+    test('restores a raw leading tab from legacy markdown', () {
+      const markdown = 'first\n\n\tlast\n';
+      final document = markdownToDocument(markdown);
+      addTearDown(document.dispose);
+
+      expect(document.root.children, hasLength(3));
+      expect(document.root.children.last.delta?.toPlainText(), '\tlast');
+      expect(documentToMarkdown(document), 'first\n\n&#x9;last\n');
+    });
+
+    test('preserves a legacy tab entity across markdown edit cycles', () {
+      const markdown = 'first\n\n&#x9;last\n';
+      final firstDocument = markdownToDocument(markdown);
+      final firstEdit = documentToMarkdown(firstDocument);
+      final secondDocument = markdownToDocument(firstEdit);
+      addTearDown(firstDocument.dispose);
+      addTearDown(secondDocument.dispose);
+
+      expect(firstEdit, markdown);
+      expect(documentToMarkdown(secondDocument), markdown);
+      expect(secondDocument.root.children.last.delta?.toPlainText(), '\tlast');
+    });
+
+    test('preserves mixed indentation and inline formatting', () {
+      const markdown = 'first\n\n&#32;&#x9;&#x9;&#32;**last**\tpart\n';
+      final document = markdownToDocument(markdown);
+      addTearDown(document.dispose);
+
+      expect(
+        document.root.children.last.delta?.toPlainText(),
+        ' \t\t last\tpart',
+      );
+      expect(documentToMarkdown(document), markdown);
+    });
+
+    test('keeps code language, literal markdown and trailing whitespace', () {
+      const markdown = 'first\n\n```markdown\n'
+          'text![](https://example.com/image.png)\n'
+          '**literal**  \n\n```\n\nlast\n';
+      final document = markdownToDocument(markdown);
+      addTearDown(document.dispose);
+      final code = document.root.children[2];
+
+      expect(code.type, CodeBlockKeys.type);
+      expect(code.attributes[CodeBlockKeys.language], 'markdown');
+      expect(
+        code.delta?.toPlainText(),
+        'text![](https://example.com/image.png)\n**literal**  \n',
+      );
+      final encoded = documentToMarkdown(document);
+      expect(encoded, markdown);
+      final restored = markdownToDocument(encoded);
+      addTearDown(restored.dispose);
+      expect(restored.toJson(), document.toJson());
+    });
+
+    test('serializes a code fence that cannot close inside the code', () {
+      const markdown = '~~~\n```\n**literal**\n~~~';
+      final document = markdownToDocument(markdown);
+      addTearDown(document.dispose);
+      final encoded = documentToMarkdown(document);
+      expect(encoded, '````\n```\n**literal**\n````');
+      final restored = markdownToDocument(encoded);
+      addTearDown(restored.dispose);
+      expect(restored.toJson(), document.toJson());
+    });
+
+    test('keeps four-space code blocks distinct from legacy tab paragraphs',
+        () {
+      final document = markdownToDocument('    **literal**\n');
+      addTearDown(document.dispose);
+      expect(document.root.children.single.type, CodeBlockKeys.type);
+      expect(documentToMarkdown(document), '```\n**literal**\n```');
     });
 
     test('preserves empty paragraphs', () {

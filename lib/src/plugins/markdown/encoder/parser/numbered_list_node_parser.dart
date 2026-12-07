@@ -11,8 +11,13 @@ class NumberedListNodeParser extends NodeParser {
     final delta = node.delta ?? Delta()
       ..insert('');
     final number = node.attributes[NumberedListBlockKeys.number] ?? '1';
-    final children = encoder?.convertNodes(node.children, withIndent: true);
-    String markdown = '$number. ${DeltaMarkdownEncoder().convert(delta)}\n';
+    final marker = '$number. ';
+    final children = encoder?.convertNodes(
+      node.children,
+      withIndent: true,
+      listMarkerWidth: marker.length,
+    );
+    String markdown = '$marker${DeltaMarkdownEncoder().convert(delta)}\n';
     if (children != null && children.isNotEmpty) {
       markdown += children;
     }
